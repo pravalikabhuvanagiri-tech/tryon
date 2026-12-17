@@ -19,7 +19,7 @@ const err = (status, code, message, extra = {}) =>
   Response.json({ error: { code, message } }, { status, headers: { 'Cache-Control': 'no-store', ...extra } });
 
 export async function POST(req) {
-  if (!process.env.TRYON_API_KEY) return err(500, 'not_configured', 'TRYON_API_KEY is not set in .env.local');
+  if (!process.env.TRYON_API_KEY) return err(500, 'not_configured', 'TRYON_API_KEY is not set. Add it to .env.local (local) or to the service Variables (hosting).');
   const ip = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'local';
   if (limited(ip)) return err(429, 'rate_limited', 'Too many try-on starts. Please wait a minute.', { 'Retry-After': '60' });
 
@@ -40,7 +40,7 @@ export async function POST(req) {
     const code = json?.error?.code;
     const msg =
       r.status === 402 ? 'The try-on service is out of credits. Please top up your ikawn account.' :
-      r.status === 401 ? 'The try-on API key was rejected. Check TRYON_API_KEY in .env.local.' :
+      r.status === 401 ? 'The try-on API key was rejected. Check the TRYON_API_KEY value.' :
       r.status === 429 ? 'The try-on service is busy. Please try again shortly.' :
       json?.error?.message || `Try-on service error (${r.status}).`;
     return err(r.status, code || 'upstream_error', msg, r.headers.get('retry-after') ? { 'Retry-After': r.headers.get('retry-after') } : {});

@@ -12,13 +12,13 @@ const MAX_B64 = 1.5 * 1024 * 1024 * 1.37; // ~1.5 MiB of image data once base64-
 function friendly(status, text) {
   if (status === 429) return 'The try-on service is busy right now. Please try again in a few seconds.';
   if (status === 503) return 'The try-on service is temporarily unavailable. Please try again soon.';
-  if (status === 401 || status === 403) return 'The try-on API key was rejected. Check TRYON_API_KEY in .env.local.';
+  if (status === 401 || status === 403) return 'The try-on API key was rejected. Check the TRYON_API_KEY value.';
   return `Try-on failed (${status}). ${String(text).slice(0, 200)}`;
 }
 
 // Start a job: { personImage: <base64 jpeg>, productId }
 export async function POST(req) {
-  if (!process.env.TRYON_API_KEY) return bad('TRYON_API_KEY is not set in .env.local', 500);
+  if (!process.env.TRYON_API_KEY) return bad('TRYON_API_KEY is not set. Add it to .env.local (local) or to the service Variables (hosting).', 500);
   const { personImage, productId } = await req.json().catch(() => ({}));
   const product = PRODUCTS.find((p) => p.id === productId && p.file);
   if (!product) return bad('This item has no try-on photo.', 400);

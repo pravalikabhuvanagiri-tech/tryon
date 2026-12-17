@@ -32,10 +32,35 @@ export default function Page() {
   const [liveState, setLiveState] = useState('off'); // off | starting | queued | live | stopping
   const [queuePos, setQueuePos] = useState(null);
   const [liveError, setLiveError] = useState('');
+  const statsRef = useRef(null);            // latest network numbers from ikawn
+  const [stuck, setStuck] = useState('');   // why the live video froze, '' when fine
 
   const items = PRODUCTS.filter((p) => p.gender === gender);
 
   useEffect(() => () => { stopLive(); streamRef.current?.getTracks().forEach((t) => t.stop()); }, []);
+
+  // Freeze detector: if the live video stops advancing for 4s, say why.
+  useEffect(() => {
+    if (liveState !== 'live') { setStuck(''); return; }
+    let last = -1, since = Date.now();
+    const id = setInterval(() => {
+      const t = outRef.current?.currentTime ?? 0;
+      if (t !== last) { last = t; since = Date.now(); setStuck(''); return; }
+      if (Date.now() - since < 4000) return;
+      const st = statsRef.current;
+      const loss = st?.packet_loss_ratio, rtt = st?.rtt_ms;
+      const numbers = st ? ` (delay ${Math.round(rtt ?? 0)} ms, loss ${Math.round((loss ?? 0) * 100)}%, ${Math.round(st.frames_per_second ?? 0)} fps)` : '';
+      const why = !navigator.onLine ? 'Your internet disconnected.'
+        : document.hidden ? 'The page was in the background.'
+        : loss > 0.05 || rtt > 400 ? 'Your internet connection is weak or unstable.'
+        : 'No new video is arriving. It may be the try-on service or your network.';
+      console.warn('live video stalled', why, st);
+      setStuck(why + numbers);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [liveState]);
+
+  async function reconnect() { await stopLive(); await startLive(); }
 
   // Switching garments while live changes the outfit without reconnecting.
   useEffect(() => {
@@ -125,6 +150,7 @@ export default function Page() {
         capability: 'tryon',
         referenceImage: await garmentBlob(selected),
         signal: abort.signal,
+        onStats: (st) => { statsRef.current = st; },
         onQueue: (q) => { setQueuePos(q?.position ?? null); if (q?.status !== 'admitted') setLiveState('queued'); },
         onRemoteStream: (stream) => {
           const out = outRef.current;
@@ -223,6 +249,12 @@ export default function Page() {
       {error && <p className="err" role="alert">{error}</p>}
       {applyError && <p className="err" role="alert">{applyError}</p>}
       {liveError && <p className="err" role="alert">{liveError}</p>}
+      {stuck && liveState === 'live' && (
+        <div className="bar" role="alert">
+          <span className="err">Video stuck: {stuck}</span>
+          <button onClick={reconnect}>Reconnect</button>
+        </div>
+      )}
       {on && phase === 'idle' && (
         <div className="bar">
           {liveState === 'off'
